@@ -142,7 +142,7 @@ echo "==> Deploying configuration templates..."
 deploy_config "$TEMPLATE_DIR/pipewire/pipewire.conf.d" "$HOME/.config/pipewire/pipewire.conf.d"
 deploy_config "$TEMPLATE_DIR/pipewire/jack.conf.d" "$HOME/.config/pipewire/jack.conf.d"
 deploy_config "$TEMPLATE_DIR/carla/station-rack.carxp" "$HOME/.config/carla/station-rack.carxp"
-deploy_config "$TEMPLATE_DIR/carla/Carla2.conf" "$HOME/.config/rncbc.org/Carla2.conf"
+deploy_config "$TEMPLATE_DIR/carla/Carla2.conf" "$HOME/.config/falkTX/Carla2.conf"
 
 # Deploy common Quisk config, then overlay the chosen radio profile
 if [[ -d "$HOME/.config/quisk" ]]; then
