@@ -2,27 +2,28 @@ Name:           linux-ham-shack
 Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Custom Quisk SDR station with Carla and PipeWire routing
+BuildArch:      noarch
 
 License:        GPL-2.0-or-later
-URL:            https://github.com
+URL:            https://github.com/visierl/linux-ham-shack
 
-# Build dependencies for compiling Quisk C extensions
-BuildRequires:  gcc
 BuildRequires:  make
-BuildRequires:  python3-devel
-BuildRequires:  python3-pip
-BuildRequires:  python3-setuptools
-BuildRequires:  fftw-devel
-BuildRequires:  alsa-lib-devel
-BuildRequires:  pulseaudio-libs-devel
-BuildRequires:  SoapySDR-devel
 
-# Runtime dependencies for Quisk, Carla, and PipeWire
+# Runtime dependencies (includes build headers for compiling Quisk in user venv)
+Requires:       git
+Requires:       gcc
+Requires:       make
 Requires:       python3
+Requires:       python3-devel
+Requires:       python3-pip
 Requires:       python3-wxpython4
 Requires:       python3-numpy
 Requires:       python3-pyserial
 Requires:       python3-pyusb
+Requires:       fftw-devel
+Requires:       alsa-lib-devel
+Requires:       pulseaudio-libs-devel
+Requires:       SoapySDR-devel
 Requires:       pipewire
 Requires:       pipewire-pulseaudio
 Requires:       pipewire-jack-audio-connection-kit
@@ -31,19 +32,18 @@ Requires:       carla
 Requires:       lsp-plugins
 Requires:       hamlib
 
-Provides:       quisk = %{version}-%{release}
 Conflicts:      quisk
 
 %description
-Builds and installs a custom Quisk fork along with pre-packaged
-Carla audio processing, PipeWire virtual sinks, and udev rules.
+Installs station configuration templates, udev rules, and the
+quisk-station-init user bootstrap script to deploy a custom Quisk
+fork in a user venv alongside PipeWire virtual buses and Carla.
 
 %prep
-# Assumes building directly from the checked-out repo with vendored subtrees
+# Building directly from repository root
 
 %build
-cd %{_sourcedir}
-%make_build
+# Architecture-independent configuration package; nothing to compile at build time
 
 %install
 cd %{_sourcedir}
@@ -54,13 +54,10 @@ udevadm control --reload-rules >/dev/null 2>&1 || :
 udevadm trigger >/dev/null 2>&1 || :
 
 %files
-%{_bindir}/quisk
-%{_bindir}/quisk_vna
 %{_bindir}/quisk-station-init
-%{python3_sitearch}/quisk*
 %{_datadir}/linux-ham-shack/
 %{_sysconfdir}/udev/rules.d/99-ham-radio.rules
 
 %changelog
 * Sat Nov 14 2026 Your Name <your.email@example.com> - 0.1.0
-- Initial release with custom Quisk fork and PipeWire/Carla configs
+- Switch to architecture-independent config package with user-venv Quisk deployment

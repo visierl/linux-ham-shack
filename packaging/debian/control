@@ -3,27 +3,26 @@ Homepage: https://github.com/visierl/linux-ham-shack
 Section: hamradio
 Priority: optional
 Maintainer: Your Name <your.email@example.com>
-Build-Depends: debhelper-compat (= 13),
-               gcc,
-               python3-dev,
-               python3-pip,
-               python3-setuptools,
-               python3-venv,
-               libfftw3-dev,
-               libasound2-dev,
-               libpulse-dev,
-               libsoapysdr-dev
+Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.6.2
 
 Package: linux-ham-shack
-Architecture: any
-Depends: ${shlibs:Depends},
-         ${misc:Depends},
+Architecture: all
+Depends: ${misc:Depends},
+         git,
+         gcc,
          python3,
+         python3-dev,
+         python3-pip,
+         python3-venv,
          python3-wxgtk4.0,
          python3-numpy,
          python3-serial,
          python3-usb,
+         libfftw3-dev,
+         libasound2-dev,
+         libpulse-dev,
+         libsoapysdr-dev,
          pipewire,
          pipewire-pulse,
          pipewire-jack,
@@ -31,9 +30,8 @@ Depends: ${shlibs:Depends},
          carla,
          lsp-plugins,
          libhamlib-utils
-Provides: quisk
 Conflicts: quisk
-Replaces: quisk
 Description: Custom Quisk SDR station with Carla and PipeWire routing
- Builds and installs a custom Quisk fork along with pre-packaged
- Carla audio processing, PipeWire virtual sinks, and udev rules.
+ Installs station configuration templates, udev rules, and the
+ quisk-station-init user bootstrap script to deploy a custom Quisk
+ fork in a user venv alongside PipeWire virtual buses and Carla.

@@ -10,14 +10,8 @@ fi
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-if [[ ! -f "subtrees/quisk/setup.py" ]]; then
-    echo "Error: subtrees/quisk/setup.py not found."
-    echo "Ensure the Quisk subtree has been added to subtrees/quisk before building."
-    exit 1
-fi
-
 cleanup() {
-    rm -rf "${REPO_ROOT}/debian" "${REPO_ROOT}/rpmbuild" "${REPO_ROOT}/.build-venv"
+    rm -rf "${REPO_ROOT}/debian" "${REPO_ROOT}/rpmbuild"
 }
 trap cleanup EXIT
 
