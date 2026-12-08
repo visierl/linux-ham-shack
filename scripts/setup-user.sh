@@ -118,6 +118,8 @@ echo "==> Building and installing Quisk into $VENV_DIR..."
     rm -rf build ./*.egg-info
     "$VENV_DIR/bin/python" setup.py build
     "$VENV_DIR/bin/python" setup.py install --no-compile
+    QUISK_PKG_DIR="$("$VENV_DIR/bin/python" -c 'import quisk, os; print(os.path.dirname(quisk.__file__))')"
+    cp -f "$SRC_DIR"/*.html "$QUISK_PKG_DIR/"
 )
 
 # 4. Helper function to safely back up and copy files/directories
