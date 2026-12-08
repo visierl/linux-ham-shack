@@ -4,12 +4,14 @@ set -euo pipefail
 TEMPLATE_DIR="/usr/share/linux-ham-shack/configs"
 BACKUP_DIR="$HOME/.config/linux-ham-shack-backup-$(date +%Y%m%d-%H%M%S)"
 VENV_DIR="$HOME/.local/share/quisk-venv"
-QUISK_REPO_URL="${QUISK_REPO_URL:-git+https://github.com/visierl/quisk}"
+SRC_DIR="$HOME/.local/share/quisk-src"
+QUISK_REPO_URL="${QUISK_REPO_URL:-https://github.com/visierl/quisk}"
+QUISK_REPO_BRANCH="${QUISK_REPO_BRANCH:-dev}"
 QUISK_CONF_PATH="\$HOME/.config/quisk/quisk_conf.py"
 QUISK_BIN_PATH="\$HOME/.local/share/quisk-venv/bin/quisk"
 SELECTED_RADIO=""
 
-# Parse optional CLI arguments (e.g., quisk-station-init --radio hl2)
+# Parse optional CLI arguments (e.g., quisk-station-init --radio hl2 --branch dev)
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --radio)
@@ -20,8 +22,12 @@ while [[ $# -gt 0 ]]; do
             QUISK_REPO_URL="${2:-}"
             shift 2
             ;;
+        --branch)
+            QUISK_REPO_BRANCH="${2:-}"
+            shift 2
+            ;;
         -h|--help)
-            echo "Usage: quisk-station-init [--radio <profile_name>] [--repo <pip_git_url>]"
+            echo "Usage: quisk-station-init [--radio <profile_name>] [--repo <git_url>] [--branch <branch_name>]"
             exit 0
             ;;
         *)
@@ -89,13 +95,30 @@ for grp in dialout audio; do
     fi
 done
 
-# 3. Create or update the user-level Quisk Python virtual environment
-echo "==> Installing/updating Quisk in $VENV_DIR..."
+# 3. Clone/update Quisk source and build inside the user Python virtual environment
+echo "==> Preparing Quisk Python environment in $VENV_DIR..."
 if [[ ! -x "$VENV_DIR/bin/python" ]]; then
     python3 -m venv --system-site-packages "$VENV_DIR"
 fi
-"$VENV_DIR/bin/pip" install --upgrade pip setuptools wheel
-"$VENV_DIR/bin/pip" install --upgrade --no-build-isolation "$QUISK_REPO_URL"
+"$VENV_DIR/bin/pip" install --upgrade pip "setuptools>=77.0.0" "packaging>=24.2" wheel
+
+echo "==> Fetching Quisk source from $QUISK_REPO_URL ($QUISK_REPO_BRANCH)..."
+if [[ -d "$SRC_DIR/.git" ]]; then
+    git -C "$SRC_DIR" fetch origin "$QUISK_REPO_BRANCH"
+    git -C "$SRC_DIR" checkout "$QUISK_REPO_BRANCH"
+    git -C "$SRC_DIR" reset --hard "origin/$QUISK_REPO_BRANCH"
+else
+    rm -rf "$SRC_DIR"
+    git clone --branch "$QUISK_REPO_BRANCH" --depth 1 "$QUISK_REPO_URL" "$SRC_DIR"
+fi
+
+echo "==> Building and installing Quisk into $VENV_DIR..."
+(
+    cd "$SRC_DIR"
+    rm -rf build ./*.egg-info
+    "$VENV_DIR/bin/python" setup.py build
+    "$VENV_DIR/bin/python" setup.py install --no-compile
+)
 
 # 4. Helper function to safely back up and copy files/directories
 deploy_config() {
@@ -195,8 +218,7 @@ systemctl --user restart pipewire.service pipewire-pulse.service wireplumber.ser
 echo ""
 echo "==> Station configuration complete for '$SELECTED_RADIO'!"
 echo "    - Run 'source ~/.bashrc' (or open a new terminal) to activate the 'quisk' alias."
-echo "    - To update Quisk later, re-run 'quisk-station-init' or:"
-echo "      $VENV_DIR/bin/pip install --upgrade --no-build-isolation \"$QUISK_REPO_URL\""
+echo "    - To update Quisk later, simply re-run 'quisk-station-init'."
 echo "    - Carla will launch into your system tray automatically on next login"
 echo "      (or start it now with: pw-jack carla ~/.config/carla/station-rack.carxp &)."
 if [[ $NEED_RELOGIN -eq 1 ]]; then
