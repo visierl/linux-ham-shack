@@ -2,15 +2,15 @@
 
 A cross-distribution packaging and configuration suite for running a **Quisk**-centered Software Defined Radio (SDR) amateur radio station on Debian-based (Debian, Ubuntu, Raspberry Pi OS) and RedHat-based (Fedora, RHEL, Rocky, Alma) Linux systems.
 
-This repository compiles a custom fork of **Quisk** (vendored via `git subtree`) and bundles it with pre-configured **PipeWire** virtual audio buses, a **Carla** audio preprocessing rack (EQ, compression, noise gate), `udev` hardware rules, and XDG desktop autostart integration.
+This repository compiles a custom fork of **Quisk** into a user Python virtual environment and bundles it with pre-configured **PipeWire** virtual audio buses, a **Carla** audio preprocessing rack (EQ, noise gate), `udev` hardware rules, and XDG desktop autostart integration.
 
 ---
 
 ## Architecture Overview
 
-* **Quisk (`subtrees/quisk`):** Vendored via `git subtree` from a custom fork, compiled from source, and packaged to cleanly provide/replace the system `quisk` package.
+* **Quisk (`quisk-station-init`):** Clones and compiles your custom fork of Quisk inside `~/.local/share/quisk-venv` and packages system dependencies cleanly without conflicting with the distro `quisk` package.
 * **PipeWire + PulseAudio Compatibility (`pipewire-pulse` & `pipewire-jack`):** Creates persistent virtual audio sinks/sources (`ham_mic_processed`, `ham_radio_rx`, and `ham_digital_tx`) without device-locking conflicts.
-* **Carla (`carla-station.desktop`):** Launches automatically into the desktop system tray via `pw-jack` on login to process microphone audio before feeding Quisk's TX input.
+* **Carla (`carla-station.desktop`):** Launches automatically via `pw-jack` on desktop login (after verifying PipeWire readiness) to process microphone audio before feeding Quisk's TX input.
 
 ---
 
@@ -19,9 +19,36 @@ This repository compiles a custom fork of **Quisk** (vendored via `git subtree`)
 Clone the repository and run the bootstrap script to build the native package (`.deb` or `.rpm`), install all dependencies, and configure your current user:
 
 ```bash
-git clone https://github.com
+git clone https://github.com/visierl/linux-ham-shack
 cd linux-ham-shack
 ./scripts/install.sh
+```
+
+---
+
+## Upgrading & Uninstalling
+
+### In-Place Upgrade / Reinstall
+To upgrade or replace an existing installation with newer changes from the repository:
+
+```bash
+git pull
+./scripts/install.sh
+```
+
+*(Tip: Close running Quisk and Carla windows before upgrading.)* `quisk-station-init` automatically backs up your existing `~/.config/pipewire`, `~/.config/carla`, and `~/.config/quisk` files into `~/.config/linux-ham-shack-backup-<timestamp>/` before deploying updated configs.
+
+### Clean Removal (`uninstall.sh`)
+To cleanly remove both the user environment (`~/.local/share/quisk-venv`, `~/.local/share/quisk-src`, deployed configs, desktop entries, and shell aliases) and the `linux-ham-shack` system package:
+
+```bash
+./scripts/uninstall.sh
+```
+
+To also restore your most recent `~/.config/linux-ham-shack-backup-*` snapshot during removal:
+
+```bash
+./scripts/uninstall.sh --restore-backup
 ```
 
 ---
@@ -60,8 +87,8 @@ If you prefer to build and install the system package manually without running `
    ```
 2. **Build the `.rpm` package:**
    ```bash
-   rpmbuild -bb --define "_topdir \$(pwd)/rpmbuild" \
-                --define "_sourcedir \$(pwd)" \
+   rpmbuild -bb --define "_topdir $(pwd)/rpmbuild" \
+                --define "_sourcedir $(pwd)" \
                 --build-in-place \
                 packaging/rpm/linux-ham-shack.spec
    ```
@@ -93,11 +120,10 @@ quisk-station-init
 ## Launching the Station
 
 1. **Verify the Audio Backend (Carla + PipeWire):**
-   Carla starts automatically minimized to your system tray on desktop login via `~/.config/autostart/carla-station.desktop`. To launch it immediately without logging out, run:
+   Carla starts automatically on desktop login via `~/.config/autostart/carla-station.desktop`. To launch it immediately without logging out, run:
    ```bash
    pw-jack carla ~/.config/carla/station-rack.carxp &
    ```
-   Click the Carla system tray icon at any time to open the patchbay and tweak plugin settings.
 
 2. **Launch Quisk:**
    Start **Quisk SDR Station** from your desktop application menu or from a terminal:
@@ -112,24 +138,3 @@ quisk-station-init
 | **`Ham Mic Processed`** | Pre-processed voice audio out of Carla | Set Quisk **Mic Input** to `Monitor of Ham Mic Processed` |
 | **`Ham Radio RX Audio`** | Demodulated receiver audio from Quisk | Set Quisk **Radio Sound Output** to `Ham Radio RX Audio` |
 | **`Ham Digital TX Audio`** | TX audio from WSJT-X / fldigi | Set WSJT-X **Output** to `Ham Digital TX Audio` |
-
----
-
-## Managing the Quisk Subtree
-
-### Initial Setup (One-Time)
-```bash
-git remote add quisk-fork https://github.com
-git subtree add --prefix=subtrees/quisk quisk-fork main --squash
-```
-
-### Pulling Updates from Your Quisk Fork
-```bash
-git subtree pull --prefix=subtrees/quisk quisk-fork main --squash
-```
-
-### Pushing Quisk-Only Changes Back to Your Fork
-If you make a bugfix or feature improvement inside `subtrees/quisk/` while working on your station, push just that directory back to a clean branch on your fork for upstream PRs:
-```bash
-git subtree push --prefix=subtrees/quisk quisk-fork my-feature-branch
-```

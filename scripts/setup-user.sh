@@ -10,8 +10,10 @@ QUISK_REPO_BRANCH="${QUISK_REPO_BRANCH:-dev}"
 QUISK_CONF_PATH="\$HOME/.config/quisk/quisk_conf.py"
 QUISK_BIN_PATH="\$HOME/.local/share/quisk-venv/bin/quisk"
 SELECTED_RADIO=""
+UNINSTALL_MODE=0
+RESTORE_BACKUP=0
 
-# Parse optional CLI arguments (e.g., quisk-station-init --radio hl2 --branch dev)
+# Parse optional CLI arguments
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --radio)
@@ -26,8 +28,16 @@ while [[ $# -gt 0 ]]; do
             QUISK_REPO_BRANCH="${2:-}"
             shift 2
             ;;
+        --uninstall)
+            UNINSTALL_MODE=1
+            shift
+            ;;
+        --restore-backup)
+            RESTORE_BACKUP=1
+            shift
+            ;;
         -h|--help)
-            echo "Usage: quisk-station-init [--radio <profile_name>] [--repo <git_url>] [--branch <branch_name>]"
+            echo "Usage: quisk-station-init [--radio <profile_name>] [--repo <git_url>] [--branch <branch_name>] [--uninstall [--restore-backup]]"
             exit 0
             ;;
         *)
@@ -40,6 +50,64 @@ done
 if [[ $EUID -eq 0 ]]; then
     echo "Error: Run quisk-station-init as your normal radio operator user, not root."
     exit 1
+fi
+
+uninstall_user_station() {
+    echo "==> Removing Quisk SDR Station user environment for: $USER"
+
+    # 1. Stop running Quisk and Carla processes cleanly
+    pkill -u "$USER" -f "quisk-venv/bin/quisk" 2>/dev/null || true
+    pkill -u "$USER" -f "station-rack.carxp" 2>/dev/null || true
+
+    # 2. Remove Quisk venv and source checkout
+    rm -rf "$VENV_DIR" "$SRC_DIR"
+    echo "    Removed $VENV_DIR and $SRC_DIR"
+
+    # 3. Remove deployed station configs
+    rm -f "$HOME/.config/pipewire/pipewire.conf.d/99-ham-virtual-sinks.conf"
+    rm -f "$HOME/.config/pipewire/jack.conf.d/99-ham-jack.conf"
+    rm -f "$HOME/.config/carla/station-rack.carxp"
+    rm -f "$HOME/.config/falkTX/Carla2.conf"
+    rm -rf "$HOME/.config/quisk"
+    echo "    Removed deployed PipeWire, Carla, and Quisk configs"
+
+    # 4. Remove desktop launcher and autostart entry
+    rm -f "$HOME/.config/autostart/carla-station.desktop"
+    rm -f "$HOME/.local/share/applications/quisk-station.desktop"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$HOME/.local/share/applications" || true
+    fi
+    echo "    Removed desktop and autostart entries"
+
+    # 5. Strip 'quisk' shell aliases from Bash, Zsh, and Fish
+    for rc_file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.config/fish/config.fish"; do
+        if [[ -f "$rc_file" ]]; then
+            sed -i '/# Quisk SDR Station config path/,+1d' "$rc_file"
+            echo "    Removed quisk alias from $rc_file"
+        fi
+    done
+
+    # 6. Optionally restore most recent backup
+    if [[ $RESTORE_BACKUP -eq 1 ]]; then
+        LATEST_BACKUP="$(find "$HOME/.config" -maxdepth 1 -type d -name "linux-ham-shack-backup-*" | sort | tail -n 1)"
+        if [[ -n "$LATEST_BACKUP" ]]; then
+            echo "==> Restoring backup from $LATEST_BACKUP..."
+            cp -a "$LATEST_BACKUP"/. "$HOME/.config/"
+        else
+            echo "    No backup directory found to restore."
+        fi
+    fi
+
+    # 7. Reload PipeWire so virtual sinks disappear immediately
+    echo "==> Reloading PipeWire services..."
+    systemctl --user restart pipewire.service pipewire-pulse.service wireplumber.service || true
+
+    echo "==> User station removal complete."
+    exit 0
+}
+
+if [[ $UNINSTALL_MODE -eq 1 ]]; then
+    uninstall_user_station
 fi
 
 echo "==> Setting up Quisk SDR Station for user: $USER"
@@ -158,7 +226,7 @@ if [[ -f "$RADIOS_DIR/$SELECTED_RADIO/quisk_conf.py" ]]; then
 fi
 echo "    Installed Quisk profile ($SELECTED_RADIO) -> $HOME/.config/quisk/"
 
-# 5. Install XDG Autostart entry for Carla (minimized to system tray on login)
+# 5. Install XDG Autostart entry for Carla
 mkdir -p "$HOME/.config/autostart"
 cp -f "$TEMPLATE_DIR/autostart/carla-station.desktop" "$HOME/.config/autostart/"
 echo "    Installed autostart entry (~/.config/autostart/carla-station.desktop)"
@@ -182,7 +250,6 @@ add_posix_alias() {
 
     if [[ "$rc_file" == "$HOME/.bashrc" || -f "$rc_file" ]]; then
         touch "$rc_file"
-        # Remove any older alias pointing to system quisk before adding the venv alias
         sed -i '/# Quisk SDR Station config path/,+1d' "$rc_file"
         {
             echo ""
@@ -221,7 +288,8 @@ echo ""
 echo "==> Station configuration complete for '$SELECTED_RADIO'!"
 echo "    - Run 'source ~/.bashrc' (or open a new terminal) to activate the 'quisk' alias."
 echo "    - To update Quisk later, simply re-run 'quisk-station-init'."
-echo "    - Carla will launch into your system tray automatically on next login"
+echo "    - To remove the user station setup later, run 'quisk-station-init --uninstall'."
+echo "    - Carla will launch automatically on next login"
 echo "      (or start it now with: pw-jack carla ~/.config/carla/station-rack.carxp &)."
 if [[ $NEED_RELOGIN -eq 1 ]]; then
     echo "    - IMPORTANT: Log out and back in for new 'dialout'/'audio' group permissions to take effect."

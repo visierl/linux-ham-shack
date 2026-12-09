@@ -53,6 +53,10 @@ cd %{_sourcedir}
 udevadm control --reload-rules >/dev/null 2>&1 || :
 udevadm trigger >/dev/null 2>&1 || :
 
+%postun
+udevadm control --reload-rules >/dev/null 2>&1 || :
+udevadm trigger >/dev/null 2>&1 || :
+
 %files
 %{_bindir}/quisk-station-init
 %{_datadir}/linux-ham-shack/
