@@ -24,6 +24,7 @@ Requires:       fftw-devel
 Requires:       alsa-lib-devel
 Requires:       pulseaudio-libs-devel
 Requires:       SoapySDR-devel
+Requires:       pavucontrol
 Requires:       pipewire
 Requires:       pipewire-pulseaudio
 Requires:       pipewire-jack-audio-connection-kit
