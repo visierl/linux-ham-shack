@@ -3,6 +3,9 @@
 # (GUI radio, audio, and serial PTT/CW settings live in quisk_settings.json)
 import quisk as _quisk_pkg, os
 
+# Keep quisk_settings.json and Quisk data files inside ~/.config/quisk/
+settings_file_path = os.path.expanduser("~/.config/quisk/quisk_settings.json")
+
 # Waterfall & Panadapter visual defaults
 waterfall_y_scale = 80
 waterfall_y_zero = 40
