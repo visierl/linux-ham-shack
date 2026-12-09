@@ -53,14 +53,21 @@ cd %{_sourcedir}
 %post
 udevadm control --reload-rules >/dev/null 2>&1 || :
 udevadm trigger >/dev/null 2>&1 || :
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || :
+fi
 
 %postun
 udevadm control --reload-rules >/dev/null 2>&1 || :
 udevadm trigger >/dev/null 2>&1 || :
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || :
+fi
 
 %files
 %{_bindir}/quisk-station-init
 %{_datadir}/linux-ham-shack/
+%{_datadir}/icons/hicolor/512x512/apps/quisk.png
 %{_sysconfdir}/udev/rules.d/99-ham-radio.rules
 
 %changelog

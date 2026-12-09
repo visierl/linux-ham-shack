@@ -52,6 +52,66 @@ if [[ $EUID -eq 0 ]]; then
     exit 1
 fi
 
+manage_dock_pin() {
+    local action="$1"
+    local desktop_id="quisk-station.desktop"
+
+    # 1. Cinnamon menu favorites & GNOME Shell dock (via gsettings)
+    if command -v gsettings >/dev/null 2>&1; then
+        for schema in org.cinnamon org.gnome.shell; do
+            if gsettings writable "$schema" favorite-apps >/dev/null 2>&1; then
+                local current
+                current="$(gsettings get "$schema" favorite-apps 2>/dev/null || true)"
+                if [[ "$action" == "pin" && -n "$current" && "$current" != *"$desktop_id"* ]]; then
+                    local updated
+                    if [[ "$current" == "@as []" || "$current" == "[]" ]]; then
+                        updated="['$desktop_id']"
+                    else
+                        updated="${current%]}, '$desktop_id']"
+                    fi
+                    gsettings set "$schema" favorite-apps "$updated" >/dev/null 2>&1 || true
+                    echo "    Pinned $desktop_id ($schema)"
+                elif [[ "$action" == "unpin" && "$current" == *"'$desktop_id'"* ]]; then
+                    local cleaned
+                    cleaned="$(printf '%s' "$current" | sed -E "s/, *'quisk-station\.desktop'//g; s/'quisk-station\.desktop', *//g; s/\['quisk-station\.desktop'\]/@as []/g")"
+                    gsettings set "$schema" favorite-apps "$cleaned" >/dev/null 2>&1 || true
+                    echo "    Unpinned $desktop_id ($schema)"
+                fi
+            fi
+        done
+    fi
+
+    # 2. Cinnamon bottom-panel Grouped Window List applet (JSON spice config)
+    local cinnamon_gwl_dir="$HOME/.config/cinnamon/spices/grouped-window-list@cinnamon.org"
+    if [[ -d "$cinnamon_gwl_dir" ]]; then
+        python3 - "$action" "$desktop_id" "$cinnamon_gwl_dir" <<'PYEOF'
+import glob, json, os, sys
+
+action, desktop_id, spice_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+for path in glob.glob(os.path.join(spice_dir, "*.json")):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        pinned = data.get("pinned-apps", {}).get("value")
+        if not isinstance(pinned, list):
+            continue
+        changed = False
+        if action == "pin" and desktop_id not in pinned:
+            pinned.append(desktop_id)
+            changed = True
+        elif action == "unpin" and desktop_id in pinned:
+            data["pinned-apps"]["value"] = [x for x in pinned if x != desktop_id]
+            changed = True
+        if changed:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=4)
+            print(f"    {'Pinned' if action == 'pin' else 'Unpinned'} {desktop_id} in Cinnamon Grouped Window List ({os.path.basename(path)})")
+    except Exception:
+        pass
+PYEOF
+    fi
+}
+
 uninstall_user_station() {
     echo "==> Removing Quisk SDR Station user environment for: $USER"
 
@@ -71,7 +131,8 @@ uninstall_user_station() {
     rm -rf "$HOME/.config/quisk"
     echo "    Removed deployed PipeWire, Carla, and Quisk configs"
 
-    # 4. Remove desktop launcher and autostart entry
+    # 4. Unpin from dock and remove desktop launcher / autostart entry
+    manage_dock_pin "unpin"
     rm -f "$HOME/.config/autostart/carla-station.desktop"
     rm -f "$HOME/.local/share/applications/quisk-station.desktop"
     if command -v update-desktop-database >/dev/null 2>&1; then
@@ -231,22 +292,21 @@ mkdir -p "$HOME/.config/autostart"
 cp -f "$TEMPLATE_DIR/autostart/carla-station.desktop" "$HOME/.config/autostart/"
 echo "    Installed autostart entry (~/.config/autostart/carla-station.desktop)"
 
-# 6. Install desktop application launcher for Quisk (using icon from venv if available)
+# 6. Install desktop application launcher for Quisk (uses /usr/share/icons/hicolor/512x512/apps/quisk.png)
 mkdir -p "$HOME/.local/share/applications"
 cp -f "$TEMPLATE_DIR/desktop/quisk-station.desktop" "$HOME/.local/share/applications/"
-QUISK_ICON_PATH="$(find "$VENV_DIR" -name "quisk.svg" -o -name "quisk_64.png" | head -n 1 || true)"
-if [[ -n "$QUISK_ICON_PATH" ]]; then
-    sed -i "s|^Icon=.*|Icon=$QUISK_ICON_PATH|" "$HOME/.local/share/applications/quisk-station.desktop"
-fi
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$HOME/.local/share/applications" || true
 fi
 echo "    Installed desktop launcher (~/.local/share/applications/quisk-station.desktop)"
 
+# 6b. Pin Quisk SDR Station to the desktop dock/panel (Cinnamon & GNOME)
+manage_dock_pin "pin"
+
 # 7. Add 'quisk' shell alias to Bash, Zsh, and Fish profiles (idempotent)
 add_posix_alias() {
     local rc_file="$1"
-    local alias_line="alias quisk='\"$QUISK_BIN_PATH\" -c \"$QUISK_CONF_PATH\"'"
+    local alias_line="alias quisk='"$QUISK_BIN_PATH" -c "$QUISK_CONF_PATH"'"
 
     if [[ "$rc_file" == "$HOME/.bashrc" || -f "$rc_file" ]]; then
         touch "$rc_file"
@@ -275,7 +335,7 @@ if command -v fish >/dev/null 2>&1 || [[ -d "$HOME/.config/fish" ]]; then
     {
         echo ""
         echo "# Quisk SDR Station config path"
-        echo "alias quisk '\"\$HOME/.local/share/quisk-venv/bin/quisk\" -c \"\$HOME/.config/quisk/quisk_conf.py\"'"
+        echo "alias quisk '"\$HOME/.local/share/quisk-venv/bin/quisk" -c "\$HOME/.config/quisk/quisk_conf.py"'"
     } >> "$FISH_CONF"
     echo "    Updated quisk alias in $FISH_CONF"
 fi
