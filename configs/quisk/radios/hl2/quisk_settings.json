@@ -1,6 +1,6 @@
 {
   "default_radio": "HL2",
-  "radios": {
+  "radio_dict": {
     "HL2": {
       "hardware_file_name": "hermes/quisk_hardware.py",
       "widgets_file_name": "hermes/quisk_widgets.py",
