@@ -24,6 +24,12 @@ cd linux-ham-shack
 ./scripts/install.sh
 ```
 
+To build a specific branch, tag, or commit of `visierl/quisk` (defaults to `dev`):
+
+```bash
+QUISK_REPO_REV=dev ./scripts/install.sh
+```
+
 ---
 
 ## Upgrading & Uninstalling
@@ -130,11 +136,12 @@ quisk-station-init
 
 3. **Configure your radio once in Quisk:**
    - Open **Config -> Radios** and add your rig (Hermes-Lite 2 or any other radio).
-   - Select that radio and set the four PipeWire/PulseAudio devices:
+   - Select that radio and set the four PipeWire/PulseAudio devices. Quisk's dropdown usually only lists `hw:*`, `pulse:default`, and physical outputs—JACK nodes will not appear, and `.monitor` virtual buses are often omitted. **Type these `pulse:` strings directly into the fields** (PipeWire's `pipewire-pulse` layer bridges them to Carla on the same 48 kHz clock):
      - **Radio Sound Output:** `pulse:default`
      - **Mic Input:** `pulse:ham_mic_processed.monitor`
      - **Digital Input:** `pulse:ham_digital_tx.monitor`
      - **Digital Output:** `pulse:ham_radio_rx`
+   - Do **not** set `ham_mic_processed.monitor` as your desktop default source: `99-ham-jack.conf` sets `jack.default-as-system = true`, so doing that feeds Carla's output back into its own input.
    - Set Hamlib port to `4532` and enable Hamlib in Quisk's config UI.
    - For Hermes-Lite 2 with an FT232RL CW/PTT adapter, `udev/99-ham-radio.rules` creates `/dev/ttyUSB-ftdi-*` (DTR key, RTS PTT).
    - Restart Quisk once and verify `~/.config/quisk/quisk_settings.json` was created.
@@ -143,10 +150,10 @@ quisk-station-init
 
 | Virtual Device Name | Purpose | Quisk / App Assignment |
 | :--- | :--- | :--- |
-| **`Ham Mic Processed`** | Pre-processed voice audio out of Carla | Set Quisk **Mic Input** to `pulse:ham_mic_processed.monitor` |
-| **`Ham Radio RX Audio`** | Demodulated receiver audio from Quisk | Set Quisk **Digital Output** to `pulse:ham_radio_rx` |
-| **`Ham Digital TX Audio`** | TX audio from WSJT-X / fldigi | Set Quisk **Digital Input** to `pulse:ham_digital_tx.monitor` |
+| **`Ham Mic Processed`** | Pre-processed voice audio out of Carla | Type `pulse:ham_mic_processed.monitor` in Quisk **Mic Input** |
+| **`Ham Radio RX Audio`** | Demodulated receiver audio from Quisk | Type `pulse:ham_radio_rx` in Quisk **Digital Output** |
+| **`Ham Digital TX Audio`** | TX audio from WSJT-X / fldigi | Type `pulse:ham_digital_tx.monitor` in Quisk **Digital Input** |
 
 ### Fork Boundary
 
-Keep your `visierl/quisk` build pinned to a known commit or tag when stability matters, and develop any config-overlay experiment on a separate branch.
+Keep your `visierl/quisk` build pinned to a known commit or tag when stability matters (`QUISK_REPO_REV=<tag|sha>`), and develop any config-overlay experiment on a separate branch.
