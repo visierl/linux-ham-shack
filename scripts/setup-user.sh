@@ -47,9 +47,20 @@ if [[ $EUID -eq 0 ]]; then
     exit 1
 fi
 
+find_desktop_id() {
+    local candidate
+    for candidate in "$@"; do
+        if [[ -f "$HOME/.local/share/applications/$candidate" || -f "/usr/share/applications/$candidate" || -f "/usr/local/share/applications/$candidate" ]]; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
 manage_dock_pin() {
     local action="$1"
-    local desktop_id="quisk-station.desktop"
+    local desktop_id="$2"
 
     # 1. Cinnamon menu favorites & GNOME Shell dock (via gsettings)
     if command -v gsettings >/dev/null 2>&1; then
@@ -57,7 +68,7 @@ manage_dock_pin() {
             if gsettings writable "$schema" favorite-apps >/dev/null 2>&1; then
                 local current
                 current="$(gsettings get "$schema" favorite-apps 2>/dev/null || true)"
-                if [[ "$action" == "pin" && -n "$current" && "$current" != *"$desktop_id"* ]]; then
+                if [[ "$action" == "pin" && -n "$current" && "$current" != *"'$desktop_id'"* ]]; then
                     local updated
                     if [[ "$current" == "@as []" || "$current" == "[]" ]]; then
                         updated="['$desktop_id']"
@@ -68,9 +79,26 @@ manage_dock_pin() {
                     echo "    Pinned $desktop_id ($schema)"
                 elif [[ "$action" == "unpin" && "$current" == *"'$desktop_id'"* ]]; then
                     local cleaned
-                    cleaned="$(printf '%s' "$current" | sed -E "s/, *'quisk-station\.desktop'//g; s/'quisk-station\.desktop', *//g; s/\['quisk-station\.desktop'\]/@as []/g")"
-                    gsettings set "$schema" favorite-apps "$cleaned" >/dev/null 2>&1 || true
-                    echo "    Unpinned $desktop_id ($schema)"
+                    cleaned="$(python3 - "$current" "$desktop_id" <<'PYEOF'
+import ast, sys
+
+raw, target = sys.argv[1].strip(), sys.argv[2]
+if raw.startswith("@as "):
+    raw = raw[4:].strip()
+try:
+    items = ast.literal_eval(raw)
+except Exception:
+    sys.exit(0)
+if not isinstance(items, list):
+    sys.exit(0)
+items = [x for x in items if x != target]
+print("@as []" if not items else "[" + ", ".join(repr(x) for x in items) + "]")
+PYEOF
+)"
+                    if [[ -n "$cleaned" ]]; then
+                        gsettings set "$schema" favorite-apps "$cleaned" >/dev/null 2>&1 || true
+                        echo "    Unpinned $desktop_id ($schema)"
+                    fi
                 fi
             fi
         done
@@ -126,8 +154,10 @@ uninstall_user_station() {
     rm -rf "$HOME/.config/quisk"
     echo "    Removed deployed PipeWire, Carla, and Quisk configs"
 
-    # 4. Unpin from dock and remove desktop launcher / autostart entry
-    manage_dock_pin "unpin"
+    # 4. Unpin station apps from dock and remove desktop launcher / autostart entry
+    for desktop_id in quisk-station.desktop wsjtx.desktop fldigi.desktop; do
+        manage_dock_pin "unpin" "$desktop_id"
+    done
     rm -f "$HOME/.config/autostart/carla-station.desktop"
     rm -f "$HOME/.local/share/applications/quisk-station.desktop"
     if command -v update-desktop-database >/dev/null 2>&1; then
@@ -232,6 +262,20 @@ deploy_config() {
     echo "    Installed $dest"
 }
 
+seed_if_missing() {
+    local src="$1"
+    local dest="$2"
+
+    if [[ -e "$dest" ]]; then
+        echo "    Keeping existing $dest"
+        return
+    fi
+
+    mkdir -p "$(dirname "$dest")"
+    cp -a "$src" "$dest"
+    echo "    Seeded $dest"
+}
+
 echo "==> Deploying configuration templates..."
 deploy_config "$TEMPLATE_DIR/pipewire/pipewire.conf.d" "$HOME/.config/pipewire/pipewire.conf.d"
 deploy_config "$TEMPLATE_DIR/pipewire/jack.conf.d" "$HOME/.config/pipewire/jack.conf.d"
@@ -248,6 +292,10 @@ mkdir -p "$HOME/.config/quisk"
 cp -f "$TEMPLATE_DIR/quisk/common/quisk_conf.py" "$HOME/.config/quisk/quisk_conf.py"
 echo "    Installed $HOME/.config/quisk/quisk_conf.py (quisk_settings.json left untouched)"
 
+# Seed station-only WSJT-X and fldigi defaults (no callsign/grid) if absent
+seed_if_missing "$TEMPLATE_DIR/wsjtx/WSJT-X.ini" "$HOME/.config/WSJT-X.ini"
+seed_if_missing "$TEMPLATE_DIR/fldigi/fldigi_def.xml" "$HOME/.fldigi/fldigi_def.xml"
+
 # 4. Install XDG Autostart entry for Carla
 mkdir -p "$HOME/.config/autostart"
 cp -f "$TEMPLATE_DIR/autostart/carla-station.desktop" "$HOME/.config/autostart/"
@@ -261,8 +309,18 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 echo "    Installed desktop launcher (~/.local/share/applications/quisk-station.desktop)"
 
-# 5b. Pin Quisk SDR Station to the desktop dock/panel (Cinnamon & GNOME)
-manage_dock_pin "pin"
+# 5b. Pin Quisk (plus WSJT-X and fldigi when installed) to the dock/panel
+manage_dock_pin "pin" "quisk-station.desktop"
+if wsjtx_desktop="$(find_desktop_id wsjtx.desktop)"; then
+    manage_dock_pin "pin" "$wsjtx_desktop"
+else
+    echo "    Skipping WSJT-X dock pin (wsjtx.desktop not found)"
+fi
+if fldigi_desktop="$(find_desktop_id fldigi.desktop)"; then
+    manage_dock_pin "pin" "$fldigi_desktop"
+else
+    echo "    Skipping fldigi dock pin (fldigi.desktop not found)"
+fi
 
 # 6. Add 'quisk' shell alias to Bash, Zsh, and Fish profiles (idempotent)
 add_posix_alias() {
@@ -310,6 +368,9 @@ echo "==> Station configuration complete!"
 echo "    - Run 'source ~/.bashrc' (or open a new terminal) to activate the 'quisk' alias."
 echo "    - First run: launch Quisk, add your radio in Config -> Radios, pick the"
 echo "      PipeWire audio devices, and enable Hamlib (port 4532)."
+echo "    - WSJT-X and fldigi were seeded with Hamlib (localhost:4532) only if missing;"
+echo "      enter your callsign/grid in each app and pick fldigi's PulseAudio streams"
+echo "      in pavucontrol on first run."
 echo "    - To update Quisk later, simply re-run 'quisk-station-init'."
 echo "    - To remove the user station setup later, run 'quisk-station-init --uninstall'."
 echo "    - Carla will launch automatically on next login"

@@ -32,13 +32,16 @@ Requires:       wireplumber
 Requires:       carla
 Requires:       lsp-plugins
 Requires:       hamlib
+Recommends:     wsjtx
+Recommends:     fldigi
 
 Conflicts:      quisk
 
 %description
 Installs station configuration templates, udev rules, and the
 quisk-station-init user bootstrap script to deploy a custom Quisk
-fork in a user venv alongside PipeWire virtual buses and Carla.
+fork in a user venv alongside PipeWire virtual buses, Carla,
+WSJT-X, and fldigi.
 
 %prep
 # Building directly from repository root

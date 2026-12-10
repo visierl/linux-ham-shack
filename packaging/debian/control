@@ -30,9 +30,12 @@ Depends: ${misc:Depends},
          wireplumber,
          carla,
          lsp-plugins,
-         libhamlib-utils
+         libhamlib-utils,
+         wsjtx,
+         fldigi
 Conflicts: quisk
 Description: Custom Quisk SDR station with Carla and PipeWire routing
  Installs station configuration templates, udev rules, and the
  quisk-station-init user bootstrap script to deploy a custom Quisk
- fork in a user venv alongside PipeWire virtual buses and Carla.
+ fork in a user venv alongside PipeWire virtual buses, Carla,
+ WSJT-X, and fldigi.
