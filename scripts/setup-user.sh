@@ -6,26 +6,21 @@ BACKUP_DIR="$HOME/.config/linux-ham-shack-backup-$(date +%Y%m%d-%H%M%S)"
 VENV_DIR="$HOME/.local/share/quisk-venv"
 SRC_DIR="$HOME/.local/share/quisk-src"
 QUISK_REPO_URL="${QUISK_REPO_URL:-https://github.com/visierl/quisk}"
-QUISK_REPO_BRANCH="${QUISK_REPO_BRANCH:-dev}"
+QUISK_REPO_REV="${QUISK_REPO_REV:-${QUISK_REPO_BRANCH:-dev}}"
 QUISK_CONF_PATH="\$HOME/.config/quisk/quisk_conf.py"
 QUISK_BIN_PATH="\$HOME/.local/share/quisk-venv/bin/quisk"
-SELECTED_RADIO=""
 UNINSTALL_MODE=0
 RESTORE_BACKUP=0
 
 # Parse optional CLI arguments
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --radio)
-            SELECTED_RADIO="${2:-}"
-            shift 2
-            ;;
         --repo)
             QUISK_REPO_URL="${2:-}"
             shift 2
             ;;
-        --branch)
-            QUISK_REPO_BRANCH="${2:-}"
+        --rev|--branch)
+            QUISK_REPO_REV="${2:-}"
             shift 2
             ;;
         --uninstall)
@@ -37,7 +32,7 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -h|--help)
-            echo "Usage: quisk-station-init [--radio <profile_name>] [--repo <git_url>] [--branch <branch_name>] [--uninstall [--restore-backup]]"
+            echo "Usage: quisk-station-init [--repo <git_url>] [--rev <branch|tag|sha>] [--uninstall [--restore-backup]]"
             exit 0
             ;;
         *)
@@ -173,48 +168,7 @@ fi
 
 echo "==> Setting up Quisk SDR Station for user: $USER"
 
-# 1. Discover available radio profiles in $TEMPLATE_DIR/quisk/radios/
-RADIOS_DIR="$TEMPLATE_DIR/quisk/radios"
-mapfile -t AVAILABLE_RADIOS < <(find "$RADIOS_DIR" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | sort)
-
-if [[ ${#AVAILABLE_RADIOS[@]} -eq 0 ]]; then
-    echo "Error: No radio profiles found in $RADIOS_DIR"
-    exit 1
-fi
-
-if [[ -n "$SELECTED_RADIO" ]]; then
-    if [[ ! -d "$RADIOS_DIR/$SELECTED_RADIO" ]]; then
-        echo "Error: Radio profile '$SELECTED_RADIO' not found."
-        echo "Available profiles: ${AVAILABLE_RADIOS[*]}"
-        exit 1
-    fi
-elif [[ ${#AVAILABLE_RADIOS[@]} -eq 1 ]]; then
-    SELECTED_RADIO="${AVAILABLE_RADIOS[0]}"
-    echo "==> Selected default radio profile: $SELECTED_RADIO"
-else
-    echo ""
-    echo "Available Radio Profiles:"
-    for i in "${!AVAILABLE_RADIOS[@]}"; do
-        r="${AVAILABLE_RADIOS[$i]}"
-        desc=""
-        if [[ -f "$RADIOS_DIR/$r/description.txt" ]]; then
-            desc=" - $(head -n 1 "$RADIOS_DIR/$r/description.txt")"
-        fi
-        printf "  [%d] %s%s\n" "$((i + 1))" "$r" "$desc"
-    done
-    echo ""
-    read -rp "Select radio profile [1-${#AVAILABLE_RADIOS[@]}] (default: 1): " choice
-    choice="${choice:-1}"
-    if ! [[ "$choice" =~ ^[0-9]+$ ]] || (( choice < 1 || choice > ${#AVAILABLE_RADIOS[@]} )); then
-        echo "Invalid selection."
-        exit 1
-    fi
-    SELECTED_RADIO="${AVAILABLE_RADIOS[$((choice - 1))]}"
-fi
-
-echo "==> Configuring station for radio: $SELECTED_RADIO"
-
-# 2. Ensure user is in dialout and audio groups for hardware/CAT access
+# 1. Ensure user is in dialout and audio groups for hardware/CAT access
 NEED_RELOGIN=0
 for grp in dialout audio; do
     if getent group "$grp" >/dev/null && ! id -nG "$USER" | grep -qw "$grp"; then
@@ -224,21 +178,32 @@ for grp in dialout audio; do
     fi
 done
 
-# 3. Clone/update Quisk source and build inside the user Python virtual environment
+# 2. Clone/update Quisk source and build inside the user Python virtual environment
 echo "==> Preparing Quisk Python environment in $VENV_DIR..."
 if [[ ! -x "$VENV_DIR/bin/python" ]]; then
     python3 -m venv --system-site-packages "$VENV_DIR"
 fi
 "$VENV_DIR/bin/pip" install --upgrade pip "setuptools>=77.0.0" "packaging>=24.2" wheel
 
-echo "==> Fetching Quisk source from $QUISK_REPO_URL ($QUISK_REPO_BRANCH)..."
-if [[ -d "$SRC_DIR/.git" ]]; then
-    git -C "$SRC_DIR" fetch origin "$QUISK_REPO_BRANCH"
-    git -C "$SRC_DIR" checkout "$QUISK_REPO_BRANCH"
-    git -C "$SRC_DIR" reset --hard "origin/$QUISK_REPO_BRANCH"
-else
+echo "==> Fetching Quisk source from $QUISK_REPO_URL ($QUISK_REPO_REV)..."
+if [[ ! -d "$SRC_DIR/.git" ]]; then
     rm -rf "$SRC_DIR"
-    git clone --branch "$QUISK_REPO_BRANCH" --depth 1 "$QUISK_REPO_URL" "$SRC_DIR"
+    git clone --no-checkout "$QUISK_REPO_URL" "$SRC_DIR"
+else
+    git -C "$SRC_DIR" remote set-url origin "$QUISK_REPO_URL"
+fi
+
+git -C "$SRC_DIR" fetch --prune --tags origin
+if git -C "$SRC_DIR" show-ref --verify --quiet "refs/remotes/origin/$QUISK_REPO_REV"; then
+    git -C "$SRC_DIR" checkout -B "$QUISK_REPO_REV" "origin/$QUISK_REPO_REV"
+    git -C "$SRC_DIR" reset --hard "origin/$QUISK_REPO_REV"
+elif git -C "$SRC_DIR" show-ref --verify --quiet "refs/tags/$QUISK_REPO_REV"; then
+    git -C "$SRC_DIR" checkout --detach "refs/tags/$QUISK_REPO_REV"
+    git -C "$SRC_DIR" reset --hard "refs/tags/$QUISK_REPO_REV"
+else
+    git -C "$SRC_DIR" fetch origin "$QUISK_REPO_REV" 2>/dev/null || true
+    git -C "$SRC_DIR" checkout --detach "$QUISK_REPO_REV"
+    git -C "$SRC_DIR" reset --hard "$QUISK_REPO_REV"
 fi
 
 echo "==> Building and installing Quisk into $VENV_DIR..."
@@ -251,7 +216,7 @@ echo "==> Building and installing Quisk into $VENV_DIR..."
 QUISK_PKG_DIR="$("$VENV_DIR/bin/python" -I -c 'import quisk, os; print(os.path.dirname(quisk.__file__))')"
 cp -f "$SRC_DIR"/*.html "$QUISK_PKG_DIR/"
 
-# 4. Helper function to safely back up and copy files/directories
+# 3. Helper function to safely back up and copy files/directories
 deploy_config() {
     local src="$1"
     local dest="$2"
@@ -273,26 +238,22 @@ deploy_config "$TEMPLATE_DIR/pipewire/jack.conf.d" "$HOME/.config/pipewire/jack.
 deploy_config "$TEMPLATE_DIR/carla/station-rack.carxp" "$HOME/.config/carla/station-rack.carxp"
 deploy_config "$TEMPLATE_DIR/carla/Carla2.conf" "$HOME/.config/falkTX/Carla2.conf"
 
-# Deploy common Quisk config, then overlay the chosen radio profile
-if [[ -d "$HOME/.config/quisk" ]]; then
+# Deploy non-radio Quisk config without creating or modifying quisk_settings.json
+if [[ -f "$HOME/.config/quisk/quisk_conf.py" ]]; then
     mkdir -p "$BACKUP_DIR"
-    echo "    Backing up existing $HOME/.config/quisk -> $BACKUP_DIR/"
-    cp -a "$HOME/.config/quisk" "$BACKUP_DIR/"
+    echo "    Backing up existing $HOME/.config/quisk/quisk_conf.py -> $BACKUP_DIR/"
+    cp -a "$HOME/.config/quisk/quisk_conf.py" "$BACKUP_DIR/"
 fi
 mkdir -p "$HOME/.config/quisk"
 cp -f "$TEMPLATE_DIR/quisk/common/quisk_conf.py" "$HOME/.config/quisk/quisk_conf.py"
-cp -f "$RADIOS_DIR/$SELECTED_RADIO/quisk_settings.json" "$HOME/.config/quisk/quisk_settings.json"
-if [[ -f "$RADIOS_DIR/$SELECTED_RADIO/quisk_conf.py" ]]; then
-    cp -f "$RADIOS_DIR/$SELECTED_RADIO/quisk_conf.py" "$HOME/.config/quisk/quisk_conf.py"
-fi
-echo "    Installed Quisk profile ($SELECTED_RADIO) -> $HOME/.config/quisk/"
+echo "    Installed $HOME/.config/quisk/quisk_conf.py (quisk_settings.json left untouched)"
 
-# 5. Install XDG Autostart entry for Carla
+# 4. Install XDG Autostart entry for Carla
 mkdir -p "$HOME/.config/autostart"
 cp -f "$TEMPLATE_DIR/autostart/carla-station.desktop" "$HOME/.config/autostart/"
 echo "    Installed autostart entry (~/.config/autostart/carla-station.desktop)"
 
-# 6. Install desktop application launcher for Quisk (uses /usr/share/icons/hicolor/512x512/apps/quisk.png)
+# 5. Install desktop application launcher for Quisk (uses /usr/share/icons/hicolor/512x512/apps/quisk.png)
 mkdir -p "$HOME/.local/share/applications"
 cp -f "$TEMPLATE_DIR/desktop/quisk-station.desktop" "$HOME/.local/share/applications/"
 if command -v update-desktop-database >/dev/null 2>&1; then
@@ -300,10 +261,10 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 echo "    Installed desktop launcher (~/.local/share/applications/quisk-station.desktop)"
 
-# 6b. Pin Quisk SDR Station to the desktop dock/panel (Cinnamon & GNOME)
+# 5b. Pin Quisk SDR Station to the desktop dock/panel (Cinnamon & GNOME)
 manage_dock_pin "pin"
 
-# 7. Add 'quisk' shell alias to Bash, Zsh, and Fish profiles (idempotent)
+# 6. Add 'quisk' shell alias to Bash, Zsh, and Fish profiles (idempotent)
 add_posix_alias() {
     local rc_file="$1"
     local alias_line="alias quisk='"$QUISK_BIN_PATH" -c "$QUISK_CONF_PATH"'"
@@ -340,13 +301,15 @@ if command -v fish >/dev/null 2>&1 || [[ -d "$HOME/.config/fish" ]]; then
     echo "    Updated quisk alias in $FISH_CONF"
 fi
 
-# 8. Restart PipeWire so virtual sinks appear immediately
+# 7. Restart PipeWire so virtual sinks appear immediately
 echo "==> Reloading PipeWire services..."
 systemctl --user restart pipewire.service pipewire-pulse.service wireplumber.service || true
 
 echo ""
-echo "==> Station configuration complete for '$SELECTED_RADIO'!"
+echo "==> Station configuration complete!"
 echo "    - Run 'source ~/.bashrc' (or open a new terminal) to activate the 'quisk' alias."
+echo "    - First run: launch Quisk, add your radio in Config -> Radios, pick the"
+echo "      PipeWire audio devices, and enable Hamlib (port 4532)."
 echo "    - To update Quisk later, simply re-run 'quisk-station-init'."
 echo "    - To remove the user station setup later, run 'quisk-station-init --uninstall'."
 echo "    - Carla will launch automatically on next login"

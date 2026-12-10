@@ -1,7 +1,8 @@
 # ~/.config/quisk/quisk_conf.py
 # Station-wide settings not stored in quisk_settings.json
 # (GUI radio, audio, and serial PTT/CW settings live in quisk_settings.json)
-import quisk as _quisk_pkg, os
+import os
+import quisk as _quisk_pkg
 
 # Keep quisk_settings.json and Quisk data files inside ~/.config/quisk/
 settings_file_path = os.path.expanduser("~/.config/quisk/quisk_settings.json")

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+QUISK_REPO_REV="${QUISK_REPO_REV:-${QUISK_REPO_BRANCH:-dev}}"
+
 if [[ $EUID -eq 0 ]]; then
     echo "Error: Run ./scripts/install.sh as your normal user, not root."
     echo "The script uses 'sudo' internally for package installation and runs 'quisk-station-init' as your user at the end."
@@ -50,4 +52,4 @@ else
 fi
 
 echo "==> Configuring user environment..."
-quisk-station-init
+QUISK_REPO_REV="$QUISK_REPO_REV" quisk-station-init --rev "$QUISK_REPO_REV"

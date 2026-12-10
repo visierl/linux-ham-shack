@@ -36,7 +36,7 @@ git pull
 ./scripts/install.sh
 ```
 
-*(Tip: Close running Quisk and Carla windows before upgrading.)* `quisk-station-init` automatically backs up your existing `~/.config/pipewire`, `~/.config/carla`, and `~/.config/quisk` files into `~/.config/linux-ham-shack-backup-<timestamp>/` before deploying updated configs.
+*(Tip: Close running Quisk and Carla windows before upgrading.)* `quisk-station-init` backs up existing `~/.config/pipewire`, `~/.config/carla`, and `~/.config/quisk/quisk_conf.py` files into `~/.config/linux-ham-shack-backup-<timestamp>/` before deploying updated configs. Your `~/.config/quisk/quisk_settings.json` is left untouched.
 
 ### Clean Removal (`uninstall.sh`)
 To cleanly remove both the user environment (`~/.local/share/quisk-venv`, `~/.local/share/quisk-src`, deployed configs, desktop entries, and shell aliases) and the `linux-ham-shack` system package:
@@ -87,10 +87,7 @@ If you prefer to build and install the system package manually without running `
    ```
 2. **Build the `.rpm` package:**
    ```bash
-   rpmbuild -bb --define "_topdir $(pwd)/rpmbuild" \
-                --define "_sourcedir $(pwd)" \
-                --build-in-place \
-                packaging/rpm/linux-ham-shack.spec
+   rpmbuild -bb --define "_topdir $(pwd)/rpmbuild"                 --define "_sourcedir $(pwd)"                 --build-in-place                 packaging/rpm/linux-ham-shack.spec
    ```
 3. **Install the generated package and runtime dependencies:**
    ```bash
@@ -111,13 +108,13 @@ quisk-station-init
 
 ### What `quisk-station-init` Does:
 1. **Hardware Permissions:** Adds your user to the `dialout` and `audio` groups for USB SDR and serial CAT access *(requires logging out and back in the first time)*.
-2. **Safe Backups:** Backs up any existing `~/.config/pipewire`, `~/.config/carla`, or `~/.config/quisk` folders into `~/.config/linux-ham-shack-backup-<timestamp>/`.
-3. **Config Deployment:** Installs the default PipeWire virtual sink definitions, Carla rack patchbay (`station-rack.carxp`), Quisk configuration (`quisk_conf.py`), and desktop/autostart `.desktop` entries.
+2. **Safe Backups:** Backs up existing `~/.config/pipewire`, `~/.config/carla`, and `~/.config/quisk/quisk_conf.py` into `~/.config/linux-ham-shack-backup-<timestamp>/`.
+3. **Config Deployment:** Installs the PipeWire virtual sink definitions, Carla rack patchbay (`station-rack.carxp`), non-radio Quisk config (`quisk_conf.py`), and desktop/autostart `.desktop` entries without creating or modifying `quisk_settings.json`.
 4. **Service Activation:** Restarts PipeWire and WirePlumber user services so the virtual audio devices appear immediately.
 
 ---
 
-## Launching the Station
+## Launching & First-Run Setup
 
 1. **Verify the Audio Backend (Carla + PipeWire):**
    Carla starts automatically on desktop login via `~/.config/autostart/carla-station.desktop`. To launch it immediately without logging out, run:
@@ -131,10 +128,25 @@ quisk-station-init
    quisk
    ```
 
+3. **Configure your radio once in Quisk:**
+   - Open **Config -> Radios** and add your rig (Hermes-Lite 2 or any other radio).
+   - Select that radio and set the four PipeWire/PulseAudio devices:
+     - **Radio Sound Output:** `pulse:default`
+     - **Mic Input:** `pulse:ham_mic_processed.monitor`
+     - **Digital Input:** `pulse:ham_digital_tx.monitor`
+     - **Digital Output:** `pulse:ham_radio_rx`
+   - Set Hamlib port to `4532` and enable Hamlib in Quisk's config UI.
+   - For Hermes-Lite 2 with an FT232RL CW/PTT adapter, `udev/99-ham-radio.rules` creates `/dev/ttyUSB-ftdi-*` (DTR key, RTS PTT).
+   - Restart Quisk once and verify `~/.config/quisk/quisk_settings.json` was created.
+
 ### Virtual Audio Routing Reference
 
 | Virtual Device Name | Purpose | Quisk / App Assignment |
 | :--- | :--- | :--- |
-| **`Ham Mic Processed`** | Pre-processed voice audio out of Carla | Set Quisk **Mic Input** to `Monitor of Ham Mic Processed` |
-| **`Ham Radio RX Audio`** | Demodulated receiver audio from Quisk | Set Quisk **Radio Sound Output** to `Ham Radio RX Audio` |
-| **`Ham Digital TX Audio`** | TX audio from WSJT-X / fldigi | Set WSJT-X **Output** to `Ham Digital TX Audio` |
+| **`Ham Mic Processed`** | Pre-processed voice audio out of Carla | Set Quisk **Mic Input** to `pulse:ham_mic_processed.monitor` |
+| **`Ham Radio RX Audio`** | Demodulated receiver audio from Quisk | Set Quisk **Digital Output** to `pulse:ham_radio_rx` |
+| **`Ham Digital TX Audio`** | TX audio from WSJT-X / fldigi | Set Quisk **Digital Input** to `pulse:ham_digital_tx.monitor` |
+
+### Fork Boundary
+
+Keep your `visierl/quisk` build pinned to a known commit or tag when stability matters, and develop any config-overlay experiment on a separate branch.
