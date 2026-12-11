@@ -1,0 +1,22 @@
+name: ShellCheck
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/shellcheck.yaml'
+  pull_request:
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/shellcheck.yaml'
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check bash syntax
+        run: bash -n scripts/*.sh
+      - name: Run ShellCheck
+        run: shellcheck -x -S warning scripts/*.sh

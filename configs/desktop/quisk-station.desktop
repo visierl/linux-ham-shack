@@ -4,5 +4,6 @@ Name=Quisk SDR Station
 Comment=Software Defined Radio Transceiver
 Exec=sh -c '"$HOME/.local/share/quisk-venv/bin/quisk" -c "$HOME/.config/quisk/quisk_conf.py"'
 Icon=quisk
+StartupWMClass=Quisk
 Terminal=false
 Categories=Network;HamRadio;AudioVideo;

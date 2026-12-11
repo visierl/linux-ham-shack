@@ -2,7 +2,9 @@
 
 A cross-distribution packaging and configuration suite for running a **Quisk**-centered Software Defined Radio (SDR) amateur radio station on Debian-based (Debian, Ubuntu, Raspberry Pi OS) and RedHat-based (Fedora, RHEL, Rocky, Alma) Linux systems.
 
-This repository compiles a custom fork of **Quisk** into a user Python virtual environment and bundles it with pre-configured **PipeWire** virtual audio buses, a **Carla** audio preprocessing rack (EQ, noise gate), `udev` hardware rules, and XDG desktop autostart integration.
+NOTE: as of this writing, only Linux Mint 22.2 has been tested, once other testing is completed a compatibiity matrix will be added to this README.
+
+This repository compiles a custom fork of **Quisk** into a user Python virtual environment and bundles it with pre-configured **PipeWire** virtual audio buses, a **Carla** audio preprocessing rack (EQ, noise gate), `udev` hardware rules, XDG desktop autostart integration, and distro packages for **WSJT-X** and **fldigi**.
 
 ---
 
@@ -11,6 +13,7 @@ This repository compiles a custom fork of **Quisk** into a user Python virtual e
 * **Quisk (`quisk-station-init`):** Clones and compiles your custom fork of Quisk inside `~/.local/share/quisk-venv` and packages system dependencies cleanly without conflicting with the distro `quisk` package.
 * **PipeWire + PulseAudio Compatibility (`pipewire-pulse` & `pipewire-jack`):** Creates persistent virtual audio sinks/sources (`ham_mic_processed`, `ham_radio_rx`, and `ham_digital_tx`) without device-locking conflicts.
 * **Carla (`carla-station.desktop`):** Launches automatically via `pw-jack` on desktop login (after verifying PipeWire readiness) to process microphone audio before feeding Quisk's TX input.
+* **Digital Modes (`wsjtx`, `fldigi`):** Installed via `.deb` `Depends` or `.rpm` `Recommends`, seeded once with Hamlib (`localhost:4532`) if no config exists, and wired to Quisk over PipeWire virtual buses.
 
 ---
 
@@ -42,7 +45,7 @@ git pull
 ./scripts/install.sh
 ```
 
-*(Tip: Close running Quisk and Carla windows before upgrading.)* `quisk-station-init` backs up existing `~/.config/pipewire`, `~/.config/carla`, and `~/.config/quisk/quisk_conf.py` files into `~/.config/linux-ham-shack-backup-<timestamp>/` before deploying updated configs. Your `~/.config/quisk/quisk_settings.json` is left untouched.
+*(Tip: Close running Quisk and Carla windows before upgrading.)* `quisk-station-init` backs up existing `~/.config/pipewire`, `~/.config/carla`, and `~/.config/quisk/quisk_conf.py` files into `~/.config/linux-ham-shack-backup-<timestamp>/` before deploying updated configs. Your `~/.config/quisk/quisk_settings.json`, `~/.config/WSJT-X.ini`, and `~/.fldigi/fldigi_def.xml` are preserved.
 
 ### Clean Removal (`uninstall.sh`)
 To cleanly remove both the user environment (`~/.local/share/quisk-venv`, `~/.local/share/quisk-src`, deployed configs, desktop entries, and shell aliases) and the `linux-ham-shack` system package:
@@ -51,7 +54,7 @@ To cleanly remove both the user environment (`~/.local/share/quisk-venv`, `~/.lo
 ./scripts/uninstall.sh
 ```
 
-To also restore your most recent `~/.config/linux-ham-shack-backup-*` snapshot during removal:
+User WSJT-X and fldigi configs are intentionally left in place so callsigns and logs are not removed. To restore your most recent `~/.config/linux-ham-shack-backup-*` snapshot during removal:
 
 ```bash
 ./scripts/uninstall.sh --restore-backup
@@ -84,7 +87,7 @@ If you prefer to build and install the system package manually without running `
 
 ### Fedora / RHEL / Rocky Linux (`.rpm`)
 
-*(Note: On RHEL/Rocky/Alma, ensure the **EPEL** repository is enabled first.)*
+*(Note: On RHEL/Rocky/Alma, enable **CRB** and **EPEL** first; `scripts/install.sh` does this automatically.)*
 
 1. **Install build dependencies:**
    ```bash
@@ -116,7 +119,8 @@ quisk-station-init
 1. **Hardware Permissions:** Adds your user to the `dialout` and `audio` groups for USB SDR and serial CAT access *(requires logging out and back in the first time)*.
 2. **Safe Backups:** Backs up existing `~/.config/pipewire`, `~/.config/carla`, and `~/.config/quisk/quisk_conf.py` into `~/.config/linux-ham-shack-backup-<timestamp>/`.
 3. **Config Deployment:** Installs the PipeWire virtual sink definitions, Carla rack patchbay (`station-rack.carxp`), non-radio Quisk config (`quisk_conf.py`), and desktop/autostart `.desktop` entries without creating or modifying `quisk_settings.json`.
-4. **Service Activation:** Restarts PipeWire and WirePlumber user services so the virtual audio devices appear immediately.
+4. **One-Time Digital Seeds:** Seeds `~/.config/WSJT-X.ini` and `~/.fldigi/fldigi_def.xml` with Hamlib (`localhost:4532`) only when missing, with no callsign or grid.
+5. **Service Activation:** Restarts PipeWire and WirePlumber user services so the virtual audio devices appear immediately.
 
 ---
 
@@ -143,17 +147,53 @@ quisk-station-init
      - **Digital Output:** `pulse:ham_radio_rx`
    - Do **not** set `ham_mic_processed.monitor` as your desktop default source: `99-ham-jack.conf` sets `jack.default-as-system = true`, so doing that feeds Carla's output back into its own input.
    - Set Hamlib port to `4532` and enable Hamlib in Quisk's config UI.
-   - For Hermes-Lite 2 with an FT232RL CW/PTT adapter, `udev/99-ham-radio.rules` creates `/dev/ttyUSB-ftdi-*` (DTR key, RTS PTT).
+   - For Hermes-Lite 2 with an FT232RL CW/PTT adapter, `udev/99-ham-radio.rules` creates `/dev/ttyUSB-ftdi-*` (CTS key, DSR PTT).
    - Restart Quisk once and verify `~/.config/quisk/quisk_settings.json` was created.
+
+---
+
+## WSJT-X & fldigi Setup
+
+Run **WSJT-X** and **fldigi** one at a time against Quisk—both share `ham_digital_tx` and Hamlib `localhost:4532`, so running both at once risks colliding frequency or PTT commands.
+
+### WSJT-X
+- **Settings -> Radio -> Rig:** `Hamlib NET rigctl`
+- **Network Server:** `localhost:4532`
+- **PTT Method:** `CAT`
+- **Settings -> Audio -> Input:** `ham_radio_rx.monitor`
+- **Settings -> Audio -> Output:** `ham_digital_tx`
+
+### fldigi
+- **Configure -> Rig Control -> Hamlib:** enable **Use Hamlib**
+- **Rig:** `Hamlib NET rigctl`
+- **Device:** `localhost:4532`
+- **Audio -> Devices -> PulseAudio:** set capture to `ham_radio_rx.monitor` and playback to `ham_digital_tx` (or assign its streams in `pavucontrol` once)
+
+### No speaker monitoring in normal operation
+`ham_radio_rx` and `ham_digital_tx` are isolated null sinks with no loopback to your speakers, so digital RX/TX tones stay off the room speakers by default.
+
+When troubleshooting, tap either bus temporarily and close `pw-loopback` when done (`Ctrl+C`):
+
+```bash
+# Listen to Quisk digital RX audio
+pw-loopback --capture-props='node.target=ham_radio_rx stream.capture.sink=true'
+
+# Listen to WSJT-X / fldigi TX audio
+pw-loopback --capture-props='node.target=ham_digital_tx stream.capture.sink=true'
+```
 
 ### Virtual Audio Routing Reference
 
 | Virtual Device Name | Purpose | Quisk / App Assignment |
 | :--- | :--- | :--- |
 | **`Ham Mic Processed`** | Pre-processed voice audio out of Carla | Type `pulse:ham_mic_processed.monitor` in Quisk **Mic Input** |
-| **`Ham Radio RX Audio`** | Demodulated receiver audio from Quisk | Type `pulse:ham_radio_rx` in Quisk **Digital Output** |
-| **`Ham Digital TX Audio`** | TX audio from WSJT-X / fldigi | Type `pulse:ham_digital_tx.monitor` in Quisk **Digital Input** |
+| **`Ham Radio RX Audio`** | Demodulated receiver audio from Quisk | Type `pulse:ham_radio_rx` in Quisk **Digital Output**; set WSJT-X / fldigi input to `ham_radio_rx.monitor` |
+| **`Ham Digital TX Audio`** | TX audio from WSJT-X / fldigi | Type `pulse:ham_digital_tx.monitor` in Quisk **Digital Input**; set WSJT-X / fldigi output to `ham_digital_tx` |
 
-### Fork Boundary
+### Additional Notes
 
-Keep your `visierl/quisk` build pinned to a known commit or tag when stability matters (`QUISK_REPO_REV=<tag|sha>`), and develop any config-overlay experiment on a separate branch.
+To keep your quisk experience consistent, it is better to pick a specific tag or commit instead of relying on 'dev' for your installs by setting `QUISK_REPO_REV=<tag|sha> when running `./scripts/install.sh`. For development using `dev` keeps you up to date with the latest changes to the Quisk fork.
+
+The following design choices were made to avoid maintenance issues in the future. As conditions change allowing for better choices, these will be revisited, but for now they are decided:
+- do not generate, seed, or patch `~/.config/quisk/quisk_settings.json` (its schema is private Quisk state)
+- keep Quisk's `setup.py` install path until upstream moves to `pyproject.toml` to avoid unnecessarily diverging from Jim Ahlstrom's code base.

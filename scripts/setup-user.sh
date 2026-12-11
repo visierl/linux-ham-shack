@@ -92,7 +92,7 @@ except Exception:
 if not isinstance(items, list):
     sys.exit(0)
 items = [x for x in items if x != target]
-print("@as []" if not items else "[" + ", ".join(repr(x) for x in items) + "]")
+print("@as []" if items else "[" + ", ".join(repr(x) for x in items) + "]")
 PYEOF
 )"
                     if [[ -n "$cleaned" ]]; then
@@ -325,7 +325,7 @@ fi
 # 6. Add 'quisk' shell alias to Bash, Zsh, and Fish profiles (idempotent)
 add_posix_alias() {
     local rc_file="$1"
-    local alias_line="alias quisk='"$QUISK_BIN_PATH" -c "$QUISK_CONF_PATH"'"
+    local alias_line="alias quisk='\"${QUISK_BIN_PATH}\" -c \"${QUISK_CONF_PATH}\"'"
 
     if [[ "$rc_file" == "$HOME/.bashrc" || -f "$rc_file" ]]; then
         touch "$rc_file"
@@ -354,7 +354,7 @@ if command -v fish >/dev/null 2>&1 || [[ -d "$HOME/.config/fish" ]]; then
     {
         echo ""
         echo "# Quisk SDR Station config path"
-        echo "alias quisk '"\$HOME/.local/share/quisk-venv/bin/quisk" -c "\$HOME/.config/quisk/quisk_conf.py"'"
+        echo "alias quisk '\"${QUISK_BIN_PATH}\" -c \"${QUISK_CONF_PATH}\"'"
     } >> "$FISH_CONF"
     echo "    Updated quisk alias in $FISH_CONF"
 fi

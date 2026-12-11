@@ -13,11 +13,13 @@ fi
 
 if command -v quisk-station-init >/dev/null 2>&1; then
     echo "==> Removing user station configuration..."
+    # shellcheck disable=SC2086
     quisk-station-init --uninstall $RESTORE_FLAG
 else
     echo "==> quisk-station-init not found in PATH; skipping user teardown."
 fi
 
+# shellcheck source=/dev/null
 source /etc/os-release
 
 if [[ "${ID:-}" == "debian" || "${ID_LIKE:-}" == *"debian"* ]]; then
